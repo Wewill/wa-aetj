@@ -12,10 +12,47 @@
 	justify-content: center;
 	padding: 1rem;
 	backdrop-filter: blur(2px);
+	transition: opacity 0.28s ease;
 }
 
 .wa-aetj-modal-overlay.is-visible {
 	display: flex;
+}
+
+.wa-aetj-modal-overlay.is-hiding {
+	opacity: 0;
+	pointer-events: none;
+}
+
+/* Close button */
+.wa-aetj-modal-close {
+	position: absolute;
+	top: 0.625rem;
+	left: 0.625rem;
+	z-index: 10;
+	width: 32px;
+	height: 32px;
+	padding: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background: rgba(255, 255, 255, 0.9);
+	border: none;
+	border-radius: 50%;
+	cursor: pointer;
+	color: #374151;
+	box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+	transition: background 0.15s, color 0.15s;
+}
+
+.wa-aetj-modal-close:hover {
+	background: #fff;
+	color: #111827;
+}
+
+.wa-aetj-modal-close:focus-visible {
+	outline: 2px solid #111827;
+	outline-offset: 2px;
 }
 
 /* Container */

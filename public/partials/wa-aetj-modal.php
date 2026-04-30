@@ -11,6 +11,16 @@
 <div id="wa-aetj-modal-overlay" class="wa-aetj-modal-overlay" role="dialog" aria-modal="true">
 	<div class="wa-aetj-modal-container">
 
+		<button
+			class="wa-aetj-modal-close"
+			type="button"
+			aria-label="<?php esc_attr_e( 'Fermer la modale', 'wa-aetj' ); ?>"
+		>
+			<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+				<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+			</svg>
+		</button>
+
 		<?php if ( ! empty( $settings['header_image_url'] ) ) : ?>
 		<div class="wa-aetj-modal-header">
 			<img src="<?php echo esc_url( $settings['header_image_url'] ); ?>" alt="">

@@ -25,16 +25,23 @@
       });
     });
 
-    // "Don't show again" toggle
+    // "Don't show again" toggle — ferme la modale 1 s après
     var toggle = document.getElementById('wa-aetj-dont-show');
     if (toggle) {
       toggle.addEventListener('change', function () {
         if (toggle.checked) {
           localStorage.setItem(STORAGE_HIDDEN, '1');
+          setTimeout(function () { closeModal(overlay); }, 1000);
         } else {
           localStorage.removeItem(STORAGE_HIDDEN);
         }
       });
+    }
+
+    // Bouton close
+    var closeBtn = overlay.querySelector('.wa-aetj-modal-close');
+    if (closeBtn) {
+      closeBtn.addEventListener('click', function () { closeModal(overlay); });
     }
 
     // Close on overlay backdrop click
@@ -56,14 +63,12 @@
   });
 
   function applyLang(overlay, lang) {
-    // Update language buttons state
     overlay.querySelectorAll('.wa-aetj-lang-btn').forEach(function (btn) {
       var active = btn.getAttribute('data-lang') === lang;
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
 
-    // Toggle lang-specific blocks (content + buttons)
     ['wa-aetj-lang-fr', 'wa-aetj-lang-uk'].forEach(function (cls) {
       var elLang = cls === 'wa-aetj-lang-fr' ? 'fr' : 'uk';
       overlay.querySelectorAll('.' + cls + ':not(.wa-aetj-lang-btn)').forEach(function (el) {
@@ -71,7 +76,6 @@
       });
     });
 
-    // Update "don't show" label text
     var label = overlay.querySelector('.wa-aetj-dont-show-text');
     if (label) {
       label.textContent = label.getAttribute('data-' + lang) || label.getAttribute('data-fr');
@@ -79,7 +83,10 @@
   }
 
   function closeModal(overlay) {
-    overlay.classList.remove('is-visible');
-    document.body.classList.remove('wa-aetj-modal-open');
+    overlay.classList.add('is-hiding');
+    setTimeout(function () {
+      overlay.classList.remove('is-visible', 'is-hiding');
+      document.body.classList.remove('wa-aetj-modal-open');
+    }, 280);
   }
 })();
