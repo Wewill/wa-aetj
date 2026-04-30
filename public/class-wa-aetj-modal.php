@@ -73,8 +73,8 @@ class Wa_AetJ_Modal {
 			'enabled'          => (bool) rwmb_meta( $prefix . 'modal_enabled', $ctx, $page ),
 			'header_image_url' => $header_image_url,
 			'logo_url'         => $logo_url,
-			'text_fr'       => rwmb_meta( $prefix . 'modal_text_fr', $ctx, $page ),
-			'text_uk'       => rwmb_meta( $prefix . 'modal_text_uk', $ctx, $page ),
+			'text_fr'          => $this->parse_bold( rwmb_meta( $prefix . 'modal_text_fr', $ctx, $page ) ),
+			'text_uk'          => $this->parse_bold( rwmb_meta( $prefix . 'modal_text_uk', $ctx, $page ) ),
 			'btn1_label_fr' => rwmb_meta( $prefix . 'modal_btn1_label_fr', $ctx, $page ),
 			'btn1_url_fr'   => rwmb_meta( $prefix . 'modal_btn1_url_fr', $ctx, $page ),
 			'btn2_label_fr' => rwmb_meta( $prefix . 'modal_btn2_label_fr', $ctx, $page ),
@@ -84,5 +84,9 @@ class Wa_AetJ_Modal {
 			'btn2_label_uk' => rwmb_meta( $prefix . 'modal_btn2_label_uk', $ctx, $page ),
 			'btn2_url_uk'   => rwmb_meta( $prefix . 'modal_btn2_url_uk', $ctx, $page ),
 		];
+	}
+
+	private function parse_bold( $text ) {
+		return preg_replace( '/\*([^*\n]+)\*/', '<strong>$1</strong>', $text );
 	}
 }

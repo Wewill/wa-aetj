@@ -101,7 +101,7 @@
 /* Content */
 .wa-aetj-modal-content {
 	margin-bottom: 1.5rem;
-	font-size: 0.95rem;
+	/*font-size: 0.95rem;*/
 	line-height: 1.65;
 	color: #374151;
 	text-align: center;
@@ -128,7 +128,7 @@
 	border-radius: 6px;
 	text-decoration: none;
 	font-weight: 600;
-	font-size: 0.9rem;
+	font-size: 1.4rem;
 	line-height: 1;
 	transition: background 0.15s, color 0.15s, border-color 0.15s, transform 0.1s;
 	cursor: pointer;
@@ -140,14 +140,14 @@
 }
 
 .wa-aetj-btn-primary {
-	background: #111827;
+	background: #ef4928;
 	color: #fff;
-	border: 2px solid #111827;
+	border: 2px solid #ef4928;
 }
 
 .wa-aetj-btn-primary:hover {
-	background: #374151;
-	border-color: #374151;
+	background: #d24023;
+	border-color: #d24023;
 	color: #fff;
 }
 
