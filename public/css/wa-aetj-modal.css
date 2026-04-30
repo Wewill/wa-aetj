@@ -113,6 +113,7 @@
 	padding: 0.2rem 0.625rem;
 	cursor: pointer;
 	font-size: 0.75rem;
+	line-height: 1.2;
 	font-weight: 700;
 	color: #6b7280;
 	letter-spacing: 0.05em;
@@ -282,8 +283,16 @@ body.wa-aetj-modal-open {
 
 /* Responsive */
 @media (max-width: 480px) {
-	.wa-aetj-modal-container {
+	/*.wa-aetj-modal-container {
 		padding: 1.5rem 1.25rem;
+	}*/
+
+	.wa-aetj-modal-header img {
+		height: 140px;
+	}
+
+	.wa-aetj-modal-content {
+		font-size: 1.25rem;
 	}
 
 	.wa-aetj-modal-buttons {
