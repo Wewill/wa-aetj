@@ -83,10 +83,7 @@
   }
 
   function closeModal(overlay) {
-    overlay.classList.add('is-hiding');
-    setTimeout(function () {
-      overlay.classList.remove('is-visible', 'is-hiding');
-      document.body.classList.remove('wa-aetj-modal-open');
-    }, 280);
+    overlay.classList.remove('is-visible');
+    document.body.classList.remove('wa-aetj-modal-open');
   }
 })();
