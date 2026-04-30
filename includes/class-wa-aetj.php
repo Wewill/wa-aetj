@@ -78,6 +78,7 @@ class Wa_AetJ {
 		$this->set_locale();
 		$this->define_admin_hooks();
 		$this->define_public_hooks();
+		$this->define_modal_hooks();
 
 	}
 
@@ -127,6 +128,11 @@ class Wa_AetJ {
 		 */
 		require_once plugin_dir_path( dirname( __FILE__ ) ) . 'includes/class-wa-aetj-constants.php';
 
+		/**
+		 * The class responsible for the public-facing modal.
+		 */
+		require_once plugin_dir_path( dirname( __FILE__ ) ) . 'public/class-wa-aetj-modal.php';
+
 		$this->loader = new Wa_AetJ_Loader();
 
 	}
@@ -172,7 +178,7 @@ class Wa_AetJ {
 		// $this->loader->add_action( 'rwmb_meta_boxes', $plugin_admin, 'init_fields' ); // Register fields 
 		$this->loader->add_action( 'admin_init', $plugin_admin, 'init_admin' ); // Register admin after init 
 		// //test
-		$this->loader->add_action( 'plugin_loaded', $plugin_admin, 'loaded_plugin' ); // Register admin after init 
+		$this->loader->add_action( 'plugin_loaded', $plugin_admin, 'loaded_plugin' ); // Register admin after plugin loaded 
 
 	}
 
@@ -189,6 +195,22 @@ class Wa_AetJ {
 
 		$this->loader->add_action( 'wp_enqueue_scripts', $plugin_public, 'enqueue_styles' );
 		$this->loader->add_action( 'wp_enqueue_scripts', $plugin_public, 'enqueue_scripts' );
+
+	}
+
+	/**
+	 * Register all of the hooks related to the modal.
+	 *
+	 * @since    1.0.0
+	 * @access   private
+	 */
+	private function define_modal_hooks() {
+
+		$plugin_modal = new Wa_AetJ_Modal( $this->get_plugin_name(), $this->get_version() );
+
+		$this->loader->add_action( 'wp_enqueue_scripts', $plugin_modal, 'enqueue_styles' );
+		$this->loader->add_action( 'wp_enqueue_scripts', $plugin_modal, 'enqueue_scripts' );
+		$this->loader->add_action( 'wp_footer', $plugin_modal, 'render_modal' );
 
 	}
 
