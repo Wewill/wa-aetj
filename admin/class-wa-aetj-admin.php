@@ -172,7 +172,7 @@ class Wa_AetJ_Admin {
 		// // Adding metabox io custom taxonomy 
 		// require_once plugin_dir_path( dirname( __FILE__ ) ) . 'admin/class-wa-aetj-taxonomy.php';
 		// // Adding metabox io custom fields 
-		// require_once plugin_dir_path( dirname( __FILE__ ) ) . 'admin/class-wa-aetj-fields.php';
+		require_once plugin_dir_path( dirname( __FILE__ ) ) . 'admin/class-wa-aetj-fields.php';
 		// Adding metabox io custom taxonomy fields 
 		require_once plugin_dir_path( dirname( __FILE__ ) ) . 'admin/class-wa-aetj-termfields.php';
 		// // Adding metabox io custom blocks
@@ -185,6 +185,9 @@ class Wa_AetJ_Admin {
 		require_once plugin_dir_path( dirname( __FILE__ ) ) . 'admin/class-wa-aetj-filters.php';
 		// Manage admin general notices
 		require_once plugin_dir_path( dirname( __FILE__ ) ) . 'admin/class-wa-aetj-notices.php';
+
+		// Migration ponctuelle des artistes (Outils › Migration artistes) — à retirer après usage
+		require_once plugin_dir_path( dirname( __FILE__ ) ) . 'admin/class-wa-aetj-artist-migration.php';
 		// // Add shortcodes
 		// require_once plugin_dir_path( dirname( __FILE__ ) ) . 'admin/class-wa-aetj-shortcodes.php';
 		// // Manage settings
@@ -206,7 +209,7 @@ class Wa_AetJ_Admin {
 		// After init hooks
 		// register_post_types();
 		// register_taxonomies();
-		// register_custom_meta_fields(); //admin/class-wa-aetj-fields //add_action( 'rwmb_meta_boxes', 'register_custom_meta_fields', 5);
+		register_custom_meta_fields(); //admin/class-wa-aetj-fields //add_action( 'rwmb_meta_boxes', 'register_custom_meta_fields', 5);
 		register_custom_term_meta_fields(); //admin/class-wa-aetj-termfields //add_action( 'rwmb_meta_boxes', 'register_custom_meta_fields', 5);
 		// register_custom_meta_settings(); //class-wa-aetj-settings.php
 
