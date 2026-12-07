@@ -41,7 +41,14 @@ class Wa_AetJ_Artist_Migration {
 	const COLLECTIVE_WORDS = array(
 		'collectif', 'collective', 'atelier', 'ateliers', 'agence', 'studio', 'association', 'asso',
 		'compagnie', 'cie', 'groupe', 'group', 'duo', 'trio', 'bureau', 'equipe', 'ensemble',
-		'lab', 'laboratoire', 'ecole', 'lycee', 'college', 'sarl', 'sas', 'scop', 'les',
+		'lab', 'laboratoire', 'ecole', 'lycee', 'college', 'sarl', 'sas', 'scop', 'les', 'kollektiv',
+	);
+
+	/** Mots qui, n'importe où dans le nom, signalent une structure (agence, studio…). */
+	const STRUCTURE_WORDS = array(
+		'collectif', 'collective', 'kollektiv', 'atelier', 'ateliers', 'agence', 'studio', 'design', 'landscape',
+		'landscapes', 'landscaping', 'architects', 'architecture', 'paysage', 'paysages', 'llp', 'ltd', 'consortium',
+		'grupa', 'group', 'groupe', 'association', 'compagnie', 'lab',
 	);
 
 	/** Début de paragraphe qui parle du groupe, pas d'un artiste en particulier. */
@@ -55,6 +62,7 @@ class Wa_AetJ_Artist_Migration {
 	private $renamed      = array(); // term_id => true
 	private $touched      = array(); // termes vus dans un jardin
 	private $created      = array(); // termes créés pendant ce traitement (déjà en « Prénom Nom »)
+	private $first_names  = array(); // prénoms vus sur les fiches jardins (clé normalisée)
 	private $terms        = array(); // id => array( id, name, key, tokens, description, virtual )
 	private $virtual_id   = -1;
 	private $overrides    = array( 'posts' => array(), 'aliases' => array() );
@@ -139,7 +147,7 @@ class Wa_AetJ_Artist_Migration {
 						<td>
 							<label><input type="checkbox" name="accept_fuzzy" value="1" <?php checked( ! empty( $_POST['accept_fuzzy'] ) ); ?>> Accepter les correspondances approximatives (fautes de frappe légères)</label><br>
 							<label><input type="checkbox" name="rename" value="1" <?php checked( ! $posted || ! empty( $_POST['rename'] ) ); ?>> Renommer les termes existants rattachés en « Prénom Nom » (ordre pris sur la fiche jardin, slug inchangé)</label><br>
-							<label><input type="checkbox" name="rename_all" value="1" <?php checked( ! empty( $_POST['rename_all'] ) ); ?>> Renommer aussi les termes sans jardin à migrer (règle : dernier mot = prénom)</label><br>
+							<label><input type="checkbox" name="rename_all" value="1" <?php checked( ! empty( $_POST['rename_all'] ) ); ?>> Renommer aussi les termes sans jardin à migrer (seulement si le prénom est reconnu)</label><br>
 							<label><input type="checkbox" name="force" value="1" <?php checked( ! empty( $_POST['force'] ) ); ?>> Retraiter les jardins déjà migrés</label><br>
 							<label><input type="checkbox" name="backup_done" value="1"> J'ai fait une sauvegarde de la base (obligatoire pour le lancement)</label>
 						</td>
@@ -232,12 +240,12 @@ class Wa_AetJ_Artist_Migration {
 			</tbody>
 		</table>
 		<?php if ( ! empty( $result['renamed'] ) ) : ?>
-			<h3>Termes sans jardin à migrer, renommés (dernier mot = prénom)</h3>
+			<h3>Termes sans jardin à migrer</h3>
 			<table class="widefat striped" style="max-width:700px;">
 				<thead><tr><th>ID</th><th>Avant</th><th>Après</th></tr></thead>
 				<tbody>
 				<?php foreach ( $result['renamed'] as $r ) : ?>
-					<tr><td>#<?php echo (int) $r['id']; ?></td><td><?php echo esc_html( $r['from'] ); ?></td><td><strong><?php echo esc_html( $r['to'] ); ?></strong></td></tr>
+					<tr><td>#<?php echo (int) $r['id']; ?></td><td><?php echo esc_html( $r['from'] ); ?></td><td><?php if ( '' === $r['to'] ) : ?><em style="color:#8a2424;">inchangé — ordre prénom / nom inconnu<?php echo ! empty( $r['error'] ) ? ' (' . esc_html( $r['error'] ) . ')' : ''; ?></em><?php else : ?><strong><?php echo esc_html( $r['to'] ); ?></strong><?php endif; ?></td></tr>
 				<?php endforeach; ?>
 				</tbody>
 			</table>
@@ -262,6 +270,7 @@ class Wa_AetJ_Artist_Migration {
 
 		$this->load_overrides();
 		$this->load_terms();
+		$this->collect_first_names();
 
 		$args = array(
 			'post_type'      => self::POST_TYPE,
@@ -351,20 +360,39 @@ class Wa_AetJ_Artist_Migration {
 				'collective' => isset( $ovr['collective'] ) ? $ovr['collective'] : null,
 				'names'      => array_values( (array) $ovr['artists'] ),
 				'warnings'   => array(),
+				'review'     => array(),
 				'as_is'      => true,
 			);
 		} else {
-			$parsed          = self::parse_names( $raw_name );
-			$parsed['as_is'] = false;
+			$whole = $this->find_term( $row['raw_name'] );
+			if ( 'exact' === $whole['type'] && self::has_separator( $row['raw_name'] ) ) {
+				// La valeur entière est déjà un terme : « KWY.studio & BALDIOS », « Les Marneurs & Collectif Dallas »
+				$parsed = array( 'collective' => null, 'names' => array( $row['raw_name'] ), 'warnings' => array(), 'review' => array(), 'as_is' => true );
+			} else {
+				$parsed          = self::parse_names( $raw_name );
+				$parsed['as_is'] = false;
+				if ( empty( $parsed['names'] ) && ! empty( $parsed['collective'] ) && empty( $parsed['review'] ) ) {
+					// Collectif sans membres listés : le collectif devient la fiche (nom + bio)
+					$parsed['names']      = array( $parsed['collective'] );
+					$parsed['collective'] = null;
+					$parsed['as_is']      = true;
+					$row['notes'][]       = 'Collectif sans membres listés : rattaché comme une fiche artiste.';
+				}
+			}
 			if ( isset( $ovr['collective'] ) ) {
 				$parsed['collective'] = $ovr['collective'];
 			}
 		}
-		$row['notes'] = array_merge( $row['notes'], $parsed['warnings'] );
+		$row['notes'] = array_merge( $row['notes'], $parsed['warnings'], $parsed['review'] );
 
+		if ( ! empty( $parsed['review'] ) && empty( $ovr['term_ids'] ) ) {
+			$row['status']  = 'review';
+			$row['notes'][] = 'Structure à préciser dans le fichier d\'overrides (artists / collective).';
+			return $row;
+		}
 		if ( empty( $parsed['names'] ) && empty( $ovr['term_ids'] ) ) {
 			$row['status']  = 'review';
-			$row['notes'][] = 'Aucun nom d\'artiste exploitable : collectif sans membres listés ? Renseigner les membres dans le fichier d\'overrides.';
+			$row['notes'][] = 'Aucun nom d\'artiste exploitable.';
 			return $row;
 		}
 
@@ -409,6 +437,10 @@ class Wa_AetJ_Artist_Migration {
 				$artist['term_id']     = $m['term']['id'];
 				$artist['term_name']   = $m['term']['name'];
 				$artist['match_label'] = ( $m['term']['virtual'] ? 'créé plus haut dans ce traitement' : 'existant #' . $m['term']['id'] ) . ( null !== $alias ? ', via alias' : '' );
+				if ( ! empty( $m['duplicates'] ) ) {
+					$row['notes'][] = 'Doublons de terme pour « ' . $source . ' » : ' . implode( ', ', $m['duplicates'] ) . ' — #' . $m['term']['id'] . ' utilisé.';
+					$has_warnings   = true;
+				}
 			} elseif ( 'fuzzy' === $m['type'] ) {
 				$artist['term_id']     = $m['term']['id'];
 				$artist['term_name']   = $m['term']['name'];
@@ -426,7 +458,7 @@ class Wa_AetJ_Artist_Migration {
 				$row['notes'][]        = "« $source » correspond à plusieurs termes : " . implode( ', ', $m['candidates'] ) . '. Préciser via un alias.';
 			} else {
 				if ( $parsed['as_is'] || null !== $alias ) {
-					$fmt = array( 'name' => null !== $alias ? $alias : $source, 'warning' => null );
+					$fmt = array( 'name' => self::fix_case( null !== $alias ? $alias : $source ), 'warning' => null );
 				} else {
 					$fmt = self::format_term_name( $source );
 				}
@@ -440,20 +472,25 @@ class Wa_AetJ_Artist_Migration {
 			$artists[] = $artist;
 		}
 
-		// 2b. Renommage « Nom Prénom » → « Prénom Nom » des termes existants
+		// 2b. Renommage des termes existants : « Prénom Nom », et casse corrigée (« studio audal » → « Studio Audal »)
 		if ( $this->rename ) {
 			foreach ( $artists as &$artist ) {
 				$artist['rename_to'] = '';
-				if ( null === $artist['term_id'] || ! isset( $this->terms[ $artist['term_id'] ] ) || ! empty( $this->renamed[ $artist['term_id'] ] ) || ! empty( $this->created[ $artist['term_id'] ] ) || $this->terms[ $artist['term_id'] ]['virtual'] ) {
+				$tid                 = $artist['term_id'];
+				if ( null === $tid || ! isset( $this->terms[ $tid ] ) || ! empty( $this->renamed[ $tid ] ) || ! empty( $this->created[ $tid ] ) || $this->terms[ $tid ]['virtual'] ) {
 					continue;
 				}
-				$r = self::reorder_term_name( $this->terms[ $artist['term_id'] ]['name'], $artist['source'] );
-				if ( $r['name'] !== $this->terms[ $artist['term_id'] ]['name'] ) {
+				$tname = $this->terms[ $tid ]['name'];
+				if ( $parsed['as_is'] || self::looks_collective( $tname ) || self::looks_collective( $artist['source'] ) ) {
+					$r = array( 'name' => self::fix_case( $tname ), 'method' => 'case' );
+				} else {
+					$r = self::reorder_term_name( $tname, $artist['source'], $this->first_names );
+				}
+				if ( 'unknown' === $r['method'] ) {
+					$row['notes'][] = "Ordre prénom / nom de « $tname » non déterminé : inchangé.";
+					$has_warnings   = true;
+				} elseif ( $r['name'] !== $tname ) {
 					$artist['rename_to'] = $r['name'];
-					if ( 'convention' === $r['method'] ) {
-						$row['notes'][] = "Ordre de « {$this->terms[ $artist['term_id'] ]['name']} » déduit (dernier mot = prénom) → « {$r['name']} ».";
-						$has_warnings   = true;
-					}
 				}
 			}
 			unset( $artist );
@@ -493,9 +530,7 @@ class Wa_AetJ_Artist_Migration {
 
 		$name_ovr = '';
 		if ( ! empty( $parsed['collective'] ) ) {
-			$name_ovr = $parsed['collective'];
-		} elseif ( count( $artists ) > 1 ) {
-			$name_ovr = $row['raw_name']; // duo / groupe sans nom : on garde l'affichage d'origine
+			$name_ovr = $parsed['collective']; // sans collectif, le thème affiche « A, B & C » depuis les termes
 		}
 		if ( '' !== $name_ovr ) {
 			if ( '' === trim( $existing_name_ovr ) ) {
@@ -680,12 +715,18 @@ class Wa_AetJ_Artist_Migration {
 			}
 		}
 		if ( $exact ) {
-			foreach ( $exact as $t ) {
-				if ( in_array( $t['id'], $attached, true ) ) {
-					return array( 'type' => 'exact', 'term' => $t, 'distance' => 0 );
+			$dups = array();
+			if ( count( $exact ) > 1 ) {
+				foreach ( $exact as $t ) {
+					$dups[] = '#' . $t['id'] . ' « ' . $t['name'] . ' »';
 				}
 			}
-			return array( 'type' => 'exact', 'term' => $exact[0], 'distance' => 0 );
+			foreach ( $exact as $t ) {
+				if ( in_array( $t['id'], $attached, true ) ) {
+					return array( 'type' => 'exact', 'term' => $t, 'distance' => 0, 'duplicates' => $dups );
+				}
+			}
+			return array( 'type' => 'exact', 'term' => $exact[0], 'distance' => 0, 'duplicates' => $dups );
 		}
 
 		$best = array();
@@ -784,12 +825,15 @@ class Wa_AetJ_Artist_Migration {
 
 	/**
 	 * Découpe la valeur du champ nom.
-	 * Gère : « A & B », « A, B & C », « A et B », « Collectif X (A, B) », « Collectif X : A, B », « Collectif X ».
+	 * Gère : « A & B », « A, B & C », « A et B », « Florentine & Alexandre Lamarche-Ovize » (nom partagé),
+	 * « Collectif X (A, B) », « Collectif X : A, B », « Serp - A, B », « A & B - Wagon Landscaping »,
+	 * « ChartierDalix | A, B », « Collectif X » seul, « Collectif Plein champs et compagnie ».
+	 * Ce qui reste ambigu part en « review » (à préciser dans les overrides).
 	 *
-	 * @return array( 'collective' => ?string, 'names' => string[], 'warnings' => string[] )
+	 * @return array( 'collective' => ?string, 'names' => string[], 'warnings' => string[], 'review' => string[] )
 	 */
 	public static function parse_names( $raw ) {
-		$out = array( 'collective' => null, 'names' => array(), 'warnings' => array() );
+		$out = array( 'collective' => null, 'names' => array(), 'warnings' => array(), 'review' => array() );
 
 		$s = self::lang_text( $raw );
 		$s = preg_replace( '/<br\s*\/?>|<\/p>/i', "\n", $s );
@@ -802,8 +846,13 @@ class Wa_AetJ_Artist_Migration {
 
 		$names_str = $s;
 
-		if ( preg_match( '/^(.+?)\s*\((.+)\)\s*$/u', $s, $m ) ) {
-			// « Collectif X (A, B) » ou « A (B) »
+		// Parenthèses
+		$n_paren = substr_count( $s, '(' );
+		if ( $n_paren > 1 ) {
+			$out['review'][] = 'Plusieurs parenthèses dans « ' . $s . ' ».';
+			return $out;
+		}
+		if ( 1 === $n_paren && preg_match( '/^(.+?)\s*\(([^)]+)\)\s*$/u', $s, $m ) ) {
 			if ( self::has_separator( $m[2] ) || self::looks_collective( $m[1] ) ) {
 				$out['collective'] = trim( $m[1] );
 				$names_str         = $m[2];
@@ -811,26 +860,73 @@ class Wa_AetJ_Artist_Migration {
 				$out['warnings'][] = 'Parenthèse ignorée : « (' . $m[2] . ') ».';
 				$names_str         = $m[1];
 			}
-		} elseif ( preg_match( '/^(.+?)\s*(?::|\s[–—-]\s)\s*(.+)$/u', $s, $m ) && self::looks_collective( $m[1] ) ) {
-			// « Collectif X : A, B » ou « Collectif X – A & B »
-			$out['collective'] = trim( $m[1] );
-			$names_str         = $m[2];
-		} elseif ( self::looks_collective( $s ) && ! self::has_separator( $s ) ) {
-			// « Collectif X » seul : pas de membres connus
-			$out['collective'] = $s;
+		} elseif ( 1 === $n_paren ) {
+			$out['warnings'][] = 'Parenthèse retirée dans « ' . $s . ' ».';
+			$names_str         = trim( preg_replace( '/\s*\([^)]*\)/u', '', $s ) );
+		}
+
+		// Structure « Collectif : membres », « Collectif - membres », « membres - Collectif », « X | membres »
+		if ( null === $out['collective'] ) {
+			$st = self::split_structure( $names_str );
+			if ( isset( $st['review'] ) ) {
+				$out['review'][] = $st['review'] . ' (« ' . $s . ' »)';
+				return $out;
+			}
+			if ( $st ) {
+				$out['collective'] = $st['collective'];
+				$names_str         = $st['members'];
+			}
+		}
+
+		// Collectif seul, sans séparateur
+		if ( null === $out['collective'] && ! self::has_separator( $names_str ) && self::looks_collective( $names_str ) ) {
+			$out['collective'] = $names_str;
 			return $out;
 		}
 
 		$parts = preg_split( '/\s*(?:,|;|\/|\+|&|\bet\b|\band\b)\s*/iu', $names_str, -1, PREG_SPLIT_NO_EMPTY );
+		$clean = array();
 		foreach ( $parts as $p ) {
 			$p = trim( $p, " \t.-–—" );
+			$p = trim( preg_replace( '/^(avec(\s+la\s+participation\s+de)?|by|feat\.?)\s+/iu', '', $p ) );
 			if ( '' === $p || preg_match( '/^etc$/i', $p ) ) {
 				continue;
 			}
-			if ( self::looks_collective( $p ) ) {
-				$out['warnings'][] = "« $p » ressemble à un collectif dans la liste des artistes.";
+			$clean[] = $p;
+		}
+
+		// Nom de famille partagé : « Florentine et Alexandre Lamarche-Ovize »
+		$last = end( $clean );
+		$lw   = $last ? explode( ' ', $last ) : array();
+		if ( count( $clean ) > 1 && count( $lw ) >= 2 && ! self::looks_collective( $last ) ) {
+			$surname = implode( ' ', array_slice( $lw, 1 ) );
+			foreach ( $clean as $i => $p ) {
+				if ( $i < count( $clean ) - 1 && 1 === count( explode( ' ', $p ) ) && ! self::looks_collective( $p ) ) {
+					$clean[ $i ]       = $p . ' ' . $surname;
+					$out['warnings'][] = "« $p » complété en « {$clean[ $i ]} » (nom partagé).";
+				}
 			}
-			if ( count( self::name_tokens( $p ) ) < 2 ) {
+		}
+
+		// Un collectif dont le nom contient « et », « & », « / » : « Collectif 1/6 », « Plein champs et compagnie »
+		$has_single = false;
+		foreach ( $clean as $p ) {
+			if ( 1 === count( explode( ' ', $p ) ) ) {
+				$has_single = true;
+			}
+		}
+		if ( null === $out['collective'] && $has_single && 2 === count( $clean ) && self::looks_collective( $clean[0] ) ) {
+			$out['collective'] = $names_str;
+			$out['warnings']   = array();
+			return $out;
+		}
+
+		foreach ( $clean as $p ) {
+			if ( preg_match( '/[:|()]/u', $p ) || count( explode( ' ', $p ) ) > 5 ) {
+				$out['review'][] = "Nom non reconnu : « $p ».";
+				continue;
+			}
+			if ( count( self::name_tokens( $p ) ) < 2 && ! self::looks_collective( $p ) ) {
 				$out['warnings'][] = "« $p » : un seul mot (prénom ou nom manquant ?).";
 			}
 			$out['names'][] = $p;
@@ -839,49 +935,132 @@ class Wa_AetJ_Artist_Migration {
 		return $out;
 	}
 
-	private static function has_separator( $s ) {
+	/**
+	 * Repère « structure SÉPARATEUR membres » avec « : », « | », « - » / « – ».
+	 *
+	 * @return array|null array( 'collective', 'members' ), array( 'review' => msg ) ou null si rien.
+	 */
+	private static function split_structure( $s ) {
+		$seps = array(
+			':' => '/\s*:\s*/u',
+			'|' => '/\s*\|\s*/u',
+			'-' => '/\s+[–—-]\s+/u',
+		);
+		foreach ( $seps as $label => $re ) {
+			$parts = preg_split( $re, $s );
+			if ( count( $parts ) < 2 ) {
+				continue;
+			}
+			if ( count( $parts ) > 2 ) {
+				return array( 'review' => "Structure complexe (plusieurs « $label »)" );
+			}
+			$left  = trim( $parts[0] );
+			$right = trim( $parts[1] );
+			$ll    = self::has_separator( $left );
+			$rl    = self::has_separator( $right );
+
+			if ( self::looks_collective( $left ) && ! self::looks_collective( $right ) ) {
+				return array( 'collective' => $left, 'members' => $right );
+			}
+			if ( ! $ll && ( $rl || ':' === $label || '|' === $label ) ) {
+				return array( 'collective' => $left, 'members' => $right );
+			}
+			if ( $ll && ! $rl ) {
+				return array( 'collective' => $right, 'members' => $left ); // « A & B - Wagon Landscaping »
+			}
+			if ( ! $ll && ! $rl ) {
+				return array( 'collective' => $left, 'members' => $right ); // « Serp - Pascale Dalix »
+			}
+			return array( 'review' => "Structure non reconnue autour de « $label »" );
+		}
+		return null;
+	}
+
+	public static function has_separator( $s ) {
 		return (bool) preg_match( '/,|;|\/|\+|&|\bet\b|\band\b/iu', $s );
 	}
 
-	private static function looks_collective( $s ) {
+	public static function looks_collective( $s ) {
 		$t = self::name_tokens( $s );
-		return $t && in_array( $t[0], self::COLLECTIVE_WORDS, true );
+		if ( ! $t ) {
+			return false;
+		}
+		if ( in_array( $t[0], array( 'l', 'le', 'la' ), true ) && isset( $t[1] ) ) {
+			array_shift( $t );
+		}
+		return in_array( $t[0], self::COLLECTIVE_WORDS, true ) || (bool) array_intersect( $t, self::STRUCTURE_WORDS );
 	}
 
 	/**
-	 * Nom d'un nouveau terme : « Prénom Nom », dans l'ordre de la fiche jardin.
-	 * Les mots en MAJUSCULES sont remis en casse normale (« Marie DE LA TOUR » → « Marie De La Tour »).
+	 * Nom d'un nouveau terme : « Prénom Nom ».
+	 * Un mot en MAJUSCULES est le nom de famille : « GOUYOU-BEAUCHAMPS Laurent » → « Laurent Gouyou-Beauchamps ».
+	 * Une structure (studio, atelier…) garde son ordre, seule la casse est corrigée.
 	 */
 	public static function format_term_name( $name ) {
-		$words = explode( ' ', trim( preg_replace( '/\s+/u', ' ', $name ) ) );
-		foreach ( $words as &$w ) {
-			$letters = preg_replace( '/[^\p{L}]/u', '', $w );
-			if ( mb_strlen( $letters, 'UTF-8' ) > 1 && mb_strtoupper( $letters, 'UTF-8' ) === $letters ) {
-				$w = self::title_case( $w );
+		$name  = trim( preg_replace( '/\s+/u', ' ', $name ) );
+		$words = explode( ' ', $name );
+		if ( self::looks_collective( $name ) ) {
+			return array( 'name' => self::fix_case( $name ), 'warning' => null );
+		}
+		$upper = array();
+		$other = array();
+		foreach ( $words as $w ) {
+			if ( self::is_upper_word( $w ) ) {
+				$upper[] = self::title_case( $w );
+			} else {
+				$other[] = $w;
 			}
 		}
-		unset( $w );
-		return array( 'name' => implode( ' ', $words ), 'warning' => null );
+		if ( $upper && $other ) {
+			return array( 'name' => implode( ' ', $other ) . ' ' . implode( ' ', $upper ), 'warning' => null );
+		}
+		return array( 'name' => implode( ' ', $upper ? $upper : $other ), 'warning' => null );
+	}
+
+	private static function title_case( $w ) {
+		$w = mb_strtolower( $w, 'UTF-8' );
+		return preg_replace_callback(
+			'/(^|[\s\-\'’])(\p{L})/u',
+			function ( $m ) {
+				return $m[1] . mb_strtoupper( $m[2], 'UTF-8' );
+			},
+			$w
+		);
+	}
+
+	private static function is_upper_word( $w ) {
+		$letters = preg_replace( '/[^\p{L}]/u', '', $w );
+		return mb_strlen( $letters, 'UTF-8' ) > 1 && mb_strtoupper( $letters, 'UTF-8' ) === $letters;
+	}
+
+	/** Tout en minuscules → Majuscule à chaque mot (« studio audal » → « Studio Audal »). Sinon inchangé. */
+	public static function fix_case( $name ) {
+		if ( preg_match( '/\p{L}/u', $name ) && mb_strtolower( $name, 'UTF-8' ) === $name ) {
+			return self::title_case( $name );
+		}
+		return $name;
 	}
 
 	/**
-	 * Remet un terme existant dans l'ordre « Prénom Nom ».
-	 * 1. Si les mots du terme et de la fiche jardin sont les mêmes (accents/casse ignorés),
-	 *    on reprend l'ordre de la fiche en gardant l'orthographe du terme.
-	 * 2. Sinon (faute de frappe), convention des termes existants : dernier mot = prénom.
+	 * Remet un terme existant dans l'ordre « Prénom Nom », en gardant son orthographe.
+	 * 1. D'après la fiche jardin (mêmes mots, ou mots proches en cas de faute de frappe).
+	 * 2. Sinon d'après les prénoms connus (vus sur les fiches jardins).
+	 * 3. Sinon : 'unknown', le terme reste tel quel.
 	 *
-	 * @return array( 'name' => string, 'method' => 'source'|'convention'|'none' )
+	 * @return array( 'name' => string, 'method' => 'source'|'firstnames'|'none'|'unknown' )
 	 */
-	public static function reorder_term_name( $term_name, $source = '' ) {
+	public static function reorder_term_name( $term_name, $source = '', $first_names = array() ) {
 		$t_words = explode( ' ', trim( preg_replace( '/\s+/u', ' ', $term_name ) ) );
 		if ( count( $t_words ) < 2 ) {
 			return array( 'name' => $term_name, 'method' => 'none' );
 		}
+		$t_keys = array_map( array( __CLASS__, 'word_key' ), $t_words );
+
 		if ( '' !== $source ) {
-			$s_words = explode( ' ', trim( preg_replace( '/\s+/u', ' ', self::clean_text( $source ) ) ) );
-			$t_keys  = array_map( array( __CLASS__, 'word_key' ), $t_words );
+			$src     = self::format_term_name( self::clean_text( $source ) );
+			$s_words = explode( ' ', $src['name'] );
 			$s_keys  = array_map( array( __CLASS__, 'word_key' ), $s_words );
-			// Alignement mot à mot (le plus proche, fautes de frappe comprises) quand le nombre de mots est le même
+
 			if ( count( $t_keys ) === count( $s_keys ) && count( $t_keys ) <= 4 ) {
 				$best      = null;
 				$best_cost = PHP_INT_MAX;
@@ -895,15 +1074,37 @@ class Wa_AetJ_Artist_Migration {
 						$best      = $perm;
 					}
 				}
-				$out = array();
-				foreach ( $best as $idx ) {
-					$out[] = $t_words[ $idx ];
+				if ( $best_cost <= 3 ) {
+					$out = array();
+					foreach ( $best as $idx ) {
+						$out[] = $t_words[ $idx ];
+					}
+					return array( 'name' => implode( ' ', $out ), 'method' => 'source' );
 				}
-				return array( 'name' => implode( ' ', $out ), 'method' => 'source' );
+			}
+			// Découpage différent (« Saint-Pierre » / « Saint Pierre ») : on se fie au prénom
+			$sf = $s_keys[0];
+			if ( $t_keys[0] === $sf ) {
+				return array( 'name' => $term_name, 'method' => 'none' );
+			}
+			if ( end( $t_keys ) === $sf ) {
+				$first = array_pop( $t_words );
+				return array( 'name' => $first . ' ' . implode( ' ', $t_words ), 'method' => 'source' );
 			}
 		}
-		$first = array_pop( $t_words );
-		return array( 'name' => $first . ' ' . implode( ' ', $t_words ), 'method' => 'convention' );
+
+		if ( $first_names ) {
+			$k0 = isset( $first_names[ $t_keys[0] ] );
+			$kl = isset( $first_names[ end( $t_keys ) ] );
+			if ( $k0 && ! $kl ) {
+				return array( 'name' => $term_name, 'method' => 'none' );
+			}
+			if ( $kl && ! $k0 ) {
+				$first = array_pop( $t_words );
+				return array( 'name' => $first . ' ' . implode( ' ', $t_words ), 'method' => 'firstnames' );
+			}
+		}
+		return array( 'name' => $term_name, 'method' => 'unknown' );
 	}
 
 	private static function word_key( $w ) {
@@ -911,40 +1112,78 @@ class Wa_AetJ_Artist_Migration {
 		return preg_replace( '/[^a-z0-9]/', '', $w );
 	}
 
-	/** Renomme (dernier mot = prénom) les termes qu'aucun jardin migré n'a touchés. */
+	/** Prénoms vus sur toutes les fiches jardins (premier mot de chaque nom de personne). */
+	private function collect_first_names() {
+		$ids = get_posts(
+			array(
+				'post_type'      => self::POST_TYPE,
+				'post_status'    => 'any',
+				'posts_per_page' => -1,
+				'fields'         => 'ids',
+				'no_found_rows'  => true,
+			)
+		);
+		foreach ( $ids as $id ) {
+			$raw = (string) get_post_meta( $id, self::META_NAME, true );
+			if ( '' === trim( $raw ) ) {
+				continue;
+			}
+			$p = self::parse_names( $raw );
+			foreach ( $p['names'] as $n ) {
+				if ( self::looks_collective( $n ) ) {
+					continue;
+				}
+				$w = explode( ' ', self::format_term_name( $n )['name'] );
+				if ( count( $w ) >= 2 ) {
+					$this->first_names[ self::word_key( $w[0] ) ] = true;
+				}
+			}
+		}
+	}
+
+	/**
+	 * Termes qu'aucun jardin migré n'a touchés : renommés en « Prénom Nom » seulement si l'ordre est sûr
+	 * (prénom reconnu d'après les fiches jardins). Les structures et noms composés complexes sont laissés tels quels.
+	 */
 	private function rename_remaining_terms() {
 		$out = array();
 		foreach ( $this->terms as $id => $t ) {
 			if ( $t['virtual'] || ! empty( $this->renamed[ $id ] ) || ! empty( $this->touched[ $id ] ) || ! empty( $this->created[ $id ] ) ) {
 				continue;
 			}
-			$r = self::reorder_term_name( $t['name'] );
-			if ( 'none' === $r['method'] || $r['name'] === $t['name'] ) {
+			$name = $t['name'];
+			if ( self::looks_collective( $name ) ) {
+				$fixed = self::fix_case( $name );
+				if ( $fixed !== $name ) {
+					$out[] = $this->do_rename( $id, $name, $fixed );
+				}
 				continue;
 			}
-			if ( $this->write ) {
-				$res = wp_update_term( $id, self::TAXONOMY, array( 'name' => $r['name'] ) );
-				if ( is_wp_error( $res ) ) {
-					continue;
-				}
+			$words = explode( ' ', trim( $name ) );
+			if ( count( $words ) < 2 || count( $words ) > 3 || preg_match( '/[&:()\/|.,0-9+]/u', $name ) ) {
+				continue;
 			}
-			$out[]                        = array( 'id' => $id, 'from' => $t['name'], 'to' => $r['name'] );
-			$this->terms[ $id ]['name']   = $r['name'];
-			$this->renamed[ $id ]         = true;
-			$this->stats['terms_renamed']++;
+			$r = self::reorder_term_name( $name, '', $this->first_names );
+			if ( 'unknown' === $r['method'] ) {
+				$out[] = array( 'id' => $id, 'from' => $name, 'to' => '' );
+			} elseif ( $r['name'] !== $name ) {
+				$out[] = $this->do_rename( $id, $name, $r['name'] );
+			}
 		}
 		return $out;
 	}
 
-	private static function title_case( $w ) {
-		$w = mb_strtolower( $w, 'UTF-8' );
-		return preg_replace_callback(
-			'/(^|[\s\-\'’])(\p{L})/u',
-			function ( $m ) {
-				return $m[1] . mb_strtoupper( $m[2], 'UTF-8' );
-			},
-			$w
-		);
+	private function do_rename( $id, $from, $to ) {
+		if ( $this->write ) {
+			$res = wp_update_term( $id, self::TAXONOMY, array( 'name' => $to ) );
+			if ( is_wp_error( $res ) ) {
+				return array( 'id' => $id, 'from' => $from, 'to' => '', 'error' => $res->get_error_message() );
+			}
+		}
+		$this->terms[ $id ]['name'] = $to;
+		$this->renamed[ $id ]       = true;
+		$this->stats['terms_renamed']++;
+		return array( 'id' => $id, 'from' => $from, 'to' => $to );
 	}
 
 	/* =====================================================================
@@ -966,13 +1205,31 @@ class Wa_AetJ_Artist_Migration {
 			return $result;
 		}
 
-		$langs   = self::lang_blocks( $raw_bio );
-		$per     = array(); // [lang][artist] => paragraphes
-		$shared  = array(); // [lang] => paragraphes
-		$n       = count( $artist_names );
-		$tokens  = array();
+		$langs  = self::lang_blocks( $raw_bio );
+		$per    = array(); // [lang][artist] => paragraphes
+		$shared = array(); // [lang] => paragraphes
+		$n      = count( $artist_names );
+
+		// Repères par artiste : nom complet, nom de famille, prénom (unique dans le groupe)
+		$marks  = array();
+		$firsts = array();
 		foreach ( $artist_names as $i => $name ) {
-			$tokens[ $i ] = self::name_tokens( $name );
+			$f     = self::format_term_name( self::clean_text( $name ) )['name'];
+			$w     = explode( ' ', $f );
+			$first = self::name_tokens( $w[0] );
+			$marks[ $i ] = array(
+				'full'  => self::name_tokens( $f ),
+				'sur'   => ( count( $w ) > 1 && ! self::looks_collective( $f ) ) ? self::name_tokens( implode( ' ', array_slice( $w, 1 ) ) ) : array(),
+				'first' => ( 1 === count( $first ) && strlen( $first[0] ) > 2 && count( $w ) > 1 ) ? $first[0] : '',
+			);
+			if ( '' !== $marks[ $i ]['first'] ) {
+				$firsts[ $marks[ $i ]['first'] ] = isset( $firsts[ $marks[ $i ]['first'] ] ) ? $firsts[ $marks[ $i ]['first'] ] + 1 : 1;
+			}
+		}
+		$surs = array();
+		foreach ( $marks as $mk ) {
+			$k          = implode( ' ', $mk['sur'] );
+			$surs[ $k ] = isset( $surs[ $k ] ) ? $surs[ $k ] + 1 : 1;
 		}
 
 		foreach ( $langs as $lang => $text ) {
@@ -982,23 +1239,38 @@ class Wa_AetJ_Artist_Migration {
 				$per[ $lang ][0] = $paragraphs;
 				continue;
 			}
+			if ( count( $paragraphs ) < 2 ) {
+				// Un seul paragraphe pour plusieurs artistes : texte commun
+				$shared[ $lang ] = $paragraphs;
+				continue;
+			}
 
 			$current = null;
 			foreach ( $paragraphs as $p ) {
-				$words = array_slice( self::name_tokens( $p ), 0, 40 );
+				$window = array_slice( self::name_tokens( $p ), 0, 15 ); // le sujet est en début de paragraphe
+				// 1. nom complet ; 2. sinon nom de famille ou prénom, seulement s'ils sont propres à un artiste
 				$found = array();
-				foreach ( $tokens as $i => $tok ) {
-					if ( $tok && ! array_diff( $tok, $words ) ) {
+				foreach ( $marks as $i => $mk ) {
+					if ( $mk['full'] && ! array_diff( $mk['full'], $window ) ) {
 						$found[] = $i;
+					}
+				}
+				if ( ! $found ) {
+					foreach ( $marks as $i => $mk ) {
+						$hit = ( $mk['sur'] && 1 === $surs[ implode( ' ', $mk['sur'] ) ] && ! array_diff( $mk['sur'], $window ) )
+							|| ( '' !== $mk['first'] && 1 === $firsts[ $mk['first'] ] && in_array( $mk['first'], $window, true ) );
+						if ( $hit ) {
+							$found[] = $i;
+						}
 					}
 				}
 				$starts_shared = (bool) preg_match( self::SHARED_PARAGRAPH_START, mb_strtolower( wp_strip_all_tags( $p ), 'UTF-8' ) );
 
 				if ( 1 === count( $found ) && ! $starts_shared ) {
-					$current                        = $found[0];
-					$per[ $lang ][ $current ][]     = $p;
+					$current                    = $found[0];
+					$per[ $lang ][ $current ][] = $p;
 				} elseif ( ! $found && null !== $current && ! $starts_shared ) {
-					$per[ $lang ][ $current ][]     = $p;
+					$per[ $lang ][ $current ][] = $p;
 				} else {
 					$shared[ $lang ][] = $p;
 					$current           = null;
@@ -1177,7 +1449,7 @@ class Wa_AetJ_Artist_Migration {
 			}
 		}
 		foreach ( $renamed_terms as $r ) {
-			fputcsv( $fh, array( '', '', 'renommé', '', '', $r['to'], $r['id'], 'avant : ' . $r['from'], '', '', '', 'Terme sans jardin à migrer' ), ';' );
+			fputcsv( $fh, array( '', '', '' === $r['to'] ? 'à vérifier' : 'renommé', '', '', '' === $r['to'] ? $r['from'] : $r['to'], $r['id'], '' === $r['to'] ? 'ordre prénom / nom inconnu' : 'avant : ' . $r['from'], '', '', '', 'Terme sans jardin à migrer' ), ';' );
 		}
 		fclose( $fh );
 
