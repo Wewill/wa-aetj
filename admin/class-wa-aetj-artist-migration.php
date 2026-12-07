@@ -169,76 +169,174 @@ class Wa_AetJ_Artist_Migration {
 	}
 
 	private static function render_result( $result ) {
-		$s = $result['stats'];
-		$mode_label = $result['write'] ? 'LANCEMENT — modifications écrites' : 'ESSAI — aucune modification écrite';
-		$colors = array(
-			'ok'       => '#e7f7ed',
-			'warning'  => '#fff8e5',
-			'review'   => '#fde8e8',
-			'skipped'  => '#f0f0f1',
-		);
-		$labels = array(
+		$s     = $result['stats'];
+		$write = $result['write'];
+		$status_labels = array(
 			'ok'      => 'OK',
-			'warning' => 'OK (avertissement)',
+			'warning' => 'Avertissement',
 			'review'  => 'À vérifier — non traité',
 			'skipped' => 'Ignoré',
 		);
+		$counts = array_count_values( wp_list_pluck( $result['rows'], 'status' ) );
 		?>
-		<h2 style="margin-top:2em;"><?php echo esc_html( $mode_label ); ?></h2>
+		<style>
+			.wam-bar{position:sticky;top:32px;z-index:10;background:#f0f0f1;padding:10px 0;border-bottom:1px solid #c3c4c7;margin:1em 0}
+			.wam-bar button{margin-right:4px}.wam-bar button.is-on{background:#2271b1;color:#fff;border-color:#2271b1}
+			.wam-bar input[type=search]{width:260px;margin-left:12px}
+			.wam-row{background:#fff;border:1px solid #c3c4c7;border-left:6px solid #c3c4c7;margin:0 0 16px;padding:0}
+			.wam-row.st-ok{border-left-color:#00a32a}.wam-row.st-warning{border-left-color:#dba617}.wam-row.st-review{border-left-color:#d63638}.wam-row.st-skipped{border-left-color:#8c8f94}
+			.wam-head{display:flex;gap:12px;align-items:center;padding:10px 14px;border-bottom:1px solid #f0f0f1;background:#fafafa}
+			.wam-head h3{margin:0;font-size:15px;flex:1}
+			.wam-grid{display:grid;grid-template-columns:minmax(280px,1fr) 2fr}
+			.wam-col{padding:12px 14px}.wam-col+.wam-col{border-left:1px solid #f0f0f1}
+			.wam-col h4{margin:0 0 6px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:#646970}
+			.wam-text{white-space:pre-wrap;font-size:13px;line-height:1.5;background:#f6f7f7;border:1px solid #e0e0e0;padding:8px 10px;margin:4px 0 10px;max-height:none}
+			.wam-text.new{background:#edfaef;border-color:#b8e6bf}.wam-text.old{background:#fcf0f1;border-color:#f1c4c6}.wam-text.empty{color:#8c8f94;font-style:italic}
+			.wam-name{font-size:16px;font-weight:600;margin:2px 0 10px}
+			.wam-term{border:1px solid #dcdcde;border-radius:3px;padding:8px 10px;margin:0 0 10px}
+			.wam-term-title{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:4px}
+			.wam-term-title strong{font-size:14px}
+			.wam-b{display:inline-block;font-size:11px;line-height:18px;padding:0 7px;border-radius:9px;background:#dcdcde;color:#1d2327;white-space:nowrap}
+			.wam-b.green{background:#00a32a;color:#fff}.wam-b.blue{background:#2271b1;color:#fff}.wam-b.orange{background:#dba617;color:#1d2327}.wam-b.red{background:#d63638;color:#fff}.wam-b.grey{background:#dcdcde}
+			.wam-chips span{display:inline-block;background:#f0f0f1;border:1px solid #dcdcde;border-radius:3px;padding:0 6px;margin:0 4px 4px 0;font-size:12px}
+			.wam-notes{margin:8px 0 0;padding:8px 10px 8px 26px;background:#fcf9e8;border:1px solid #f0e1a0;font-size:12px}
+			.wam-ovr{border-top:1px dashed #dcdcde;margin-top:10px;padding-top:8px}
+			.wam-label{font-size:12px;color:#50575e;margin:6px 0 0}
+		</style>
+
+		<h2 style="margin-top:2em;"><?php echo $write ? 'LANCEMENT — modifications écrites' : 'ESSAI — aucune modification écrite (ce qui suit est ce qui SERAIT fait)'; ?></h2>
 		<ul style="list-style:disc;margin-left:2em;">
-			<li>Jardins analysés : <strong><?php echo (int) $s['posts']; ?></strong> — OK : <?php echo (int) $s['ok']; ?>, avec avertissement : <?php echo (int) $s['warning']; ?>, à vérifier : <?php echo (int) $s['review']; ?>, ignorés : <?php echo (int) $s['skipped']; ?></li>
-			<li>Termes existants rattachés : <?php echo (int) $s['terms_matched']; ?> (dont approximatifs : <?php echo (int) $s['terms_fuzzy']; ?>)</li>
-			<li>Termes créés : <?php echo (int) $s['terms_created']; ?> — renommés en « Prénom Nom » : <?php echo (int) $s['terms_renamed']; ?></li>
-			<li>Descriptions (bios) renseignées : <?php echo (int) $s['descriptions']; ?> — conservées car déjà remplies : <?php echo (int) $s['descriptions_kept']; ?></li>
-			<li>Champs override renseignés : nom <?php echo (int) $s['name_overrides']; ?>, bio <?php echo (int) $s['bio_overrides']; ?></li>
+			<li>Jardins analysés : <strong><?php echo (int) $s['posts']; ?></strong></li>
+			<li>Termes existants rattachés : <?php echo (int) $s['terms_matched']; ?> (dont approximatifs : <?php echo (int) $s['terms_fuzzy']; ?>) — créés : <?php echo (int) $s['terms_created']; ?> — renommés : <?php echo (int) $s['terms_renamed']; ?></li>
+			<li>Descriptions écrites : <?php echo (int) $s['descriptions']; ?> — conflits (description existante différente, conservée) : <?php echo (int) $s['descriptions_kept']; ?></li>
+			<li>Overrides remplis : nom <?php echo (int) $s['name_overrides']; ?>, bio <?php echo (int) $s['bio_overrides']; ?></li>
 		</ul>
 		<?php if ( ! empty( $result['csv_url'] ) ) : ?>
 			<p><a class="button" href="<?php echo esc_url( $result['csv_url'] ); ?>">Télécharger le rapport CSV</a>
-			<?php if ( ! empty( $result['log_path'] ) ) : ?>
-				<span class="description">Journal détaillé : <code><?php echo esc_html( $result['log_path'] ); ?></code></span>
-			<?php endif; ?></p>
+			<?php if ( ! empty( $result['log_path'] ) ) : ?> <span class="description">Journal : <code><?php echo esc_html( $result['log_path'] ); ?></code></span><?php endif; ?></p>
 		<?php endif; ?>
 
-		<table class="widefat striped" style="margin-top:1em;">
-			<thead>
-				<tr>
-					<th style="width:18%;">Jardin</th>
-					<th style="width:16%;">Valeur d'origine</th>
-					<th>Artistes → termes</th>
-					<th style="width:16%;">Overrides</th>
-					<th style="width:12%;">Statut</th>
-				</tr>
-			</thead>
-			<tbody>
-			<?php foreach ( $result['rows'] as $row ) : ?>
-				<tr style="background:<?php echo esc_attr( $colors[ $row['status'] ] ); ?>;">
-					<td>
-						<a href="<?php echo esc_url( get_edit_post_link( $row['post_id'] ) ); ?>" target="_blank">#<?php echo (int) $row['post_id']; ?></a>
-						<?php echo esc_html( $row['title'] ); ?>
-					</td>
-					<td><?php echo esc_html( $row['raw_name'] ); ?></td>
-					<td>
+		<div class="wam-bar">
+			<button type="button" class="button is-on" data-f="all">Tous (<?php echo count( $result['rows'] ); ?>)</button>
+			<?php foreach ( $status_labels as $k => $l ) : ?>
+				<button type="button" class="button" data-f="<?php echo esc_attr( $k ); ?>"><?php echo esc_html( $l ); ?> (<?php echo (int) ( isset( $counts[ $k ] ) ? $counts[ $k ] : 0 ); ?>)</button>
+			<?php endforeach; ?>
+			<button type="button" class="button" data-f="conflict">Conflits de description</button>
+			<input type="search" id="wam-q" placeholder="Rechercher (nom, jardin, ID…)">
+		</div>
+
+		<div id="wam-rows">
+		<?php foreach ( $result['rows'] as $row ) : ?>
+			<?php
+			$has_conflict = false;
+			foreach ( $row['artists'] as $a ) {
+				if ( false !== strpos( $a['bio_action'], 'conservée' ) || false !== strpos( $a['bio_action'], 'remplacée' ) ) {
+					$has_conflict = true;
+				}
+			}
+			$haystack = mb_strtolower( $row['post_id'] . ' ' . $row['title'] . ' ' . $row['raw_name'] . ' ' . implode( ' ', wp_list_pluck( $row['artists'], 'term_name' ) ), 'UTF-8' );
+			?>
+			<div class="wam-row st-<?php echo esc_attr( $row['status'] ); ?>" data-status="<?php echo esc_attr( $row['status'] ); ?>" data-conflict="<?php echo $has_conflict ? '1' : '0'; ?>" data-q="<?php echo esc_attr( $haystack ); ?>">
+				<div class="wam-head">
+					<h3>#<?php echo (int) $row['post_id']; ?> — <?php echo esc_html( $row['title'] ); ?></h3>
+					<?php self::badge( $status_labels[ $row['status'] ], array( 'ok' => 'green', 'warning' => 'orange', 'review' => 'red', 'skipped' => 'grey' )[ $row['status'] ] ); ?>
+					<a href="<?php echo esc_url( get_edit_post_link( $row['post_id'] ) ); ?>" target="_blank">Modifier</a>
+					<a href="<?php echo esc_url( get_permalink( $row['post_id'] ) ); ?>" target="_blank">Voir</a>
+				</div>
+				<div class="wam-grid">
+					<div class="wam-col">
+						<h4>Source — champs du jardin</h4>
+						<div class="wam-label">sf_directory_artist_name</div>
+						<div class="wam-name"><?php echo esc_html( $row['raw_name_full'] ); ?></div>
+						<div class="wam-label">sf_directory_artist_bio</div>
+						<?php self::text_block( $row['raw_bio'] ); ?>
+						<div class="wam-label">Termes déjà rattachés avant migration</div>
+						<div class="wam-chips">
+							<?php if ( $row['attached'] ) : ?>
+								<?php foreach ( $row['attached'] as $tid => $tname ) : ?><span>#<?php echo (int) $tid; ?> <?php echo esc_html( $tname ); ?></span><?php endforeach; ?>
+							<?php else : ?><em class="description">aucun</em><?php endif; ?>
+						</div>
+					</div>
+
+					<div class="wam-col">
+						<h4>Résultat — <?php echo count( $row['artists'] ); ?> terme<?php echo count( $row['artists'] ) > 1 ? 's' : ''; ?> rattaché<?php echo count( $row['artists'] ) > 1 ? 's' : ''; ?></h4>
+
+						<?php if ( ! $row['artists'] ) : ?>
+							<p class="description">Aucun changement pour ce jardin.</p>
+						<?php endif; ?>
+
 						<?php foreach ( $row['artists'] as $a ) : ?>
-							<div style="margin-bottom:4px;">
-								<?php echo esc_html( $a['source'] ); ?> → <strong><?php echo esc_html( $a['term_name'] ); ?></strong>
-								<em>(<?php echo esc_html( $a['match_label'] ); ?>)</em>
-								<?php if ( ! empty( $a['rename_to'] ) ) : ?> → renommé <strong><?php echo esc_html( $a['rename_to'] ); ?></strong><?php endif; ?><br>
-								<small>Bio : <?php echo esc_html( $a['bio_action'] ); ?><?php if ( ! empty( $a['bio_excerpt'] ) ) : ?> — « <?php echo esc_html( $a['bio_excerpt'] ); ?> »<?php endif; ?></small>
+							<div class="wam-term">
+								<div class="wam-term-title">
+									<strong><?php echo esc_html( ! empty( $a['rename_to'] ) ? $a['rename_to'] : $a['term_name'] ); ?></strong>
+									<?php
+									if ( 'none' === $a['match'] ) {
+										self::badge( $write ? 'Terme créé' : 'Terme à créer', 'green' );
+									} elseif ( 'fuzzy' === $a['match'] ) {
+										self::badge( 'Rapprochement approximatif — ' . str_replace( 'approximatif, ', '', $a['match_label'] ), 'orange' );
+									} elseif ( 'ambiguous' === $a['match'] ) {
+										self::badge( 'Ambigu', 'red' );
+									} else {
+										self::badge( $a['match_label'], 'grey' );
+									}
+									if ( ! empty( $a['rename_to'] ) ) {
+										self::badge( ( $write ? 'Renommé' : 'À renommer' ) . ' (actuellement « ' . $a['term_name'] . ' »)', 'blue' );
+									}
+									if ( isset( $a['term_id'] ) && $a['term_id'] > 0 && isset( $row['attached'][ $a['term_id'] ] ) ) {
+										self::badge( 'déjà rattaché', 'grey' );
+									}
+									?>
+								</div>
+								<div class="wam-label">Lu sur la fiche jardin : « <?php echo esc_html( $a['source'] ); ?> »</div>
+
+								<?php
+								$act = $a['bio_action'];
+								if ( 'description renseignée' === $act ) {
+									self::badge( $write ? 'Description écrite' : 'Description à écrire', 'green' );
+									self::text_block( $a['bio'], 'new' );
+								} elseif ( 'description remplacée (override)' === $act ) {
+									self::badge( $write ? 'Description remplacée' : 'Description à remplacer', 'orange' );
+									echo '<div class="wam-label">Avant</div>';
+									self::text_block( $a['current_desc'], 'old' );
+									echo '<div class="wam-label">Après</div>';
+									self::text_block( $a['bio'], 'new' );
+								} elseif ( false !== strpos( $act, 'conservée' ) ) {
+									self::badge( 'Conflit : description existante conservée', 'red' );
+									echo '<div class="wam-label">Description actuelle (gardée)</div>';
+									self::text_block( $a['current_desc'] );
+									echo '<div class="wam-label">Bio de ce jardin (non écrite)</div>';
+									self::text_block( $a['bio'], 'old' );
+								} elseif ( 'description déjà identique' === $act ) {
+									self::badge( 'Description déjà identique', 'grey' );
+								} else {
+									self::badge( 'Pas de bio pour ce terme', 'grey' );
+									if ( ! empty( $a['current_desc'] ) ) {
+										echo '<div class="wam-label">Description actuelle (inchangée)</div>';
+										self::text_block( $a['current_desc'] );
+									}
+								}
+								?>
 							</div>
 						<?php endforeach; ?>
-						<?php foreach ( $row['notes'] as $n ) : ?>
-							<div style="color:#8a2424;"><small>• <?php echo esc_html( $n ); ?></small></div>
-						<?php endforeach; ?>
-					</td>
-					<td>
-						<?php if ( '' !== $row['name_override'] ) : ?><small>Nom : <?php echo esc_html( $row['name_override'] ); ?></small><br><?php endif; ?>
-						<?php if ( '' !== $row['bio_override'] ) : ?><small>Bio : « <?php echo esc_html( self::excerpt( $row['bio_override'] ) ); ?> »</small><?php endif; ?>
-					</td>
-					<td><?php echo esc_html( $labels[ $row['status'] ] ); ?></td>
-				</tr>
-			<?php endforeach; ?>
-			</tbody>
-		</table>
+
+						<div class="wam-ovr">
+							<div class="wam-label"><strong>sf_directory_artist_name_override</strong></div>
+							<?php self::override_block( $row['name_override'], $row['existing_name_override'], $write, 'review' !== $row['status'] ); ?>
+							<div class="wam-label"><strong>sf_directory_artist_bio_override</strong></div>
+							<?php self::override_block( $row['bio_override'], $row['existing_bio_override'], $write, 'review' !== $row['status'] ); ?>
+						</div>
+
+						<?php if ( $row['notes'] ) : ?>
+							<ul class="wam-notes">
+								<?php foreach ( $row['notes'] as $n ) : ?><li><?php echo esc_html( $n ); ?></li><?php endforeach; ?>
+							</ul>
+						<?php endif; ?>
+					</div>
+				</div>
+			</div>
+		<?php endforeach; ?>
+		</div>
+
 		<?php if ( ! empty( $result['renamed'] ) ) : ?>
 			<h3>Termes sans jardin à migrer</h3>
 			<table class="widefat striped" style="max-width:700px;">
@@ -250,7 +348,46 @@ class Wa_AetJ_Artist_Migration {
 				</tbody>
 			</table>
 		<?php endif; ?>
+
+		<script>
+		(function(){
+			var f='all', q='', rows=document.querySelectorAll('.wam-row'), btns=document.querySelectorAll('.wam-bar button');
+			function apply(){ rows.forEach(function(r){
+				var ok = f==='all' || (f==='conflict' ? r.dataset.conflict==='1' : r.dataset.status===f);
+				if (ok && q) ok = r.dataset.q.indexOf(q) !== -1;
+				r.style.display = ok ? '' : 'none';
+			}); }
+			btns.forEach(function(b){ b.addEventListener('click', function(){ btns.forEach(function(x){x.classList.remove('is-on');}); b.classList.add('is-on'); f=b.dataset.f; apply(); }); });
+			document.getElementById('wam-q').addEventListener('input', function(e){ q=e.target.value.toLowerCase().trim(); apply(); });
+		})();
+		</script>
 		<?php
+	}
+
+	private static function badge( $label, $color = 'grey' ) {
+		echo '<span class="wam-b ' . esc_attr( $color ) . '">' . esc_html( $label ) . '</span> ';
+	}
+
+	/** Texte complet, retours à la ligne conservés (les balises HTML sont affichées telles quelles). */
+	private static function text_block( $text, $class = '' ) {
+		$text = (string) $text;
+		if ( '' === trim( $text ) ) {
+			echo '<div class="wam-text empty">vide</div>';
+			return;
+		}
+		echo '<div class="wam-text ' . esc_attr( $class ) . '">' . esc_html( html_entity_decode( $text, ENT_QUOTES, 'UTF-8' ) ) . '</div>';
+	}
+
+	private static function override_block( $new, $existing, $write = false, $applied = true ) {
+		if ( '' !== trim( (string) $new ) ) {
+			self::badge( ! $applied ? 'Proposé (non appliqué, jardin à vérifier)' : ( $write ? 'Rempli' : 'Sera rempli' ), $applied ? 'green' : 'orange' );
+			self::text_block( $new, 'new' );
+		} elseif ( '' !== trim( wp_strip_all_tags( (string) $existing ) ) ) {
+			self::badge( 'Déjà rempli, conservé', 'grey' );
+			self::text_block( $existing );
+		} else {
+			echo '<div class="wam-text empty">vide — non rempli</div>';
+		}
 	}
 
 	/* =====================================================================
@@ -335,6 +472,11 @@ class Wa_AetJ_Artist_Migration {
 			'post_id'       => $post_id,
 			'title'         => wp_strip_all_tags( get_the_title( $post_id ) ),
 			'raw_name'      => self::clean_text( self::lang_text( $raw_name ) ),
+			'raw_name_full' => $raw_name,
+			'raw_bio'       => $raw_bio,
+			'attached'      => self::attached_names( $post_id ),
+			'existing_name_override' => (string) get_post_meta( $post_id, self::META_NAME_OVERRIDE, true ),
+			'existing_bio_override'  => (string) get_post_meta( $post_id, self::META_BIO_OVERRIDE, true ),
 			'artists'       => array(),
 			'name_override' => '',
 			'bio_override'  => '',
@@ -354,6 +496,11 @@ class Wa_AetJ_Artist_Migration {
 			return $row;
 		}
 
+		// 0. Termes imposés par le fichier d'overrides (cas particuliers)
+		if ( ! empty( $ovr['terms'] ) ) {
+			return $this->process_explicit( $row, $ovr, $raw_bio );
+		}
+
 		// 1. Noms
 		if ( ! empty( $ovr['artists'] ) ) {
 			$parsed = array(
@@ -361,7 +508,7 @@ class Wa_AetJ_Artist_Migration {
 				'names'      => array_values( (array) $ovr['artists'] ),
 				'warnings'   => array(),
 				'review'     => array(),
-				'as_is'      => true,
+				'as_is'      => false, // noms en « Prénom Nom » : mis en forme et renommés comme les autres
 			);
 		} else {
 			$whole = $this->find_term( $row['raw_name'] );
@@ -436,7 +583,7 @@ class Wa_AetJ_Artist_Migration {
 			if ( 'exact' === $m['type'] ) {
 				$artist['term_id']     = $m['term']['id'];
 				$artist['term_name']   = $m['term']['name'];
-				$artist['match_label'] = ( $m['term']['virtual'] ? 'créé plus haut dans ce traitement' : 'existant #' . $m['term']['id'] ) . ( null !== $alias ? ', via alias' : '' );
+				$artist['match_label'] = ( $m['term']['virtual'] ? 'créé plus haut dans ce traitement' : 'existant #' . $m['term']['id'] ) . ( null !== $alias ? ', via alias' : '' ) . ( ! empty( $m['variant'] ) ? ', variante du nom de collectif' : '' );
 				if ( ! empty( $m['duplicates'] ) ) {
 					$row['notes'][] = 'Doublons de terme pour « ' . $source . ' » : ' . implode( ', ', $m['duplicates'] ) . ' — #' . $m['term']['id'] . ' utilisé.';
 					$has_warnings   = true;
@@ -503,12 +650,13 @@ class Wa_AetJ_Artist_Migration {
 			$artist['bio']         = $bio;
 			$artist['bio_excerpt'] = self::excerpt( $bio );
 			$artist['bio_target']  = false;
+			$current                = null !== $artist['term_id'] && isset( $this->terms[ $artist['term_id'] ] ) ? $this->terms[ $artist['term_id'] ]['description'] : '';
+			$artist['current_desc'] = $current;
 
 			if ( '' === trim( $bio ) ) {
 				$artist['bio_action'] = 'aucune bio attribuée';
 				continue;
 			}
-			$current = null !== $artist['term_id'] && isset( $this->terms[ $artist['term_id'] ] ) ? $this->terms[ $artist['term_id'] ]['description'] : '';
 			if ( '' === trim( wp_strip_all_tags( $current ) ) ) {
 				$artist['bio_action'] = 'description renseignée';
 				$artist['bio_target'] = true;
@@ -560,6 +708,75 @@ class Wa_AetJ_Artist_Migration {
 		// 5. Application (réelle ou simulée)
 		$this->apply( $row );
 
+		return $row;
+	}
+
+	/**
+	 * Jardin réglé à la main : termes (nom + description), override nom et override bio imposés.
+	 * true pour un override = reprendre la valeur d'origine du jardin.
+	 */
+	private function process_explicit( $row, $ovr, $raw_bio ) {
+		$post_id  = $row['post_id'];
+		$attached = wp_get_object_terms( $post_id, self::TAXONOMY, array( 'fields' => 'ids' ) );
+		$attached = is_wp_error( $attached ) ? array() : array_map( 'intval', $attached );
+
+		foreach ( (array) $ovr['terms'] as $t ) {
+			$name = trim( is_array( $t ) ? $t['name'] : $t );
+			$desc = is_array( $t ) && isset( $t['description'] ) ? trim( $t['description'] ) : '';
+			$m    = $this->find_term( $name, $attached );
+			$a    = array(
+				'source'      => $name,
+				'term_id'     => null,
+				'term_name'   => $name,
+				'match'       => 'none',
+				'match_label' => 'à créer',
+				'rename_to'   => '',
+				'bio'         => $desc,
+				'bio_excerpt' => self::excerpt( $desc ),
+				'bio_target'  => false,
+				'bio_action'  => 'pas de description fournie',
+			);
+			if ( 'exact' === $m['type'] ) {
+				$a['term_id']     = $m['term']['id'];
+				$a['term_name']   = $m['term']['name'];
+				$a['match']       = 'exact';
+				$a['match_label'] = $m['term']['virtual'] ? 'créé plus haut dans ce traitement' : 'existant #' . $m['term']['id'];
+			}
+			$a['current_desc'] = null !== $a['term_id'] ? $this->terms[ $a['term_id'] ]['description'] : '';
+			if ( '' !== $desc ) {
+				$current = $a['current_desc'];
+				if ( '' !== trim( $current ) && self::same_text( $current, $desc ) ) {
+					$a['bio_action'] = 'description déjà identique';
+				} else {
+					$a['bio_target'] = true;
+					$a['bio_action'] = '' === trim( wp_strip_all_tags( $current ) ) ? 'description renseignée' : 'description remplacée (override)';
+				}
+			}
+			$row['artists'][] = $a;
+		}
+		$row['notes'][] = 'Termes imposés par le fichier d\'overrides.';
+
+		$targets = array(
+			'name_override' => array( self::META_NAME_OVERRIDE, $row['raw_name'] ),
+			'bio_override'  => array( self::META_BIO_OVERRIDE, $raw_bio ),
+		);
+		foreach ( $targets as $key => $conf ) {
+			if ( ! array_key_exists( $key, $ovr ) ) {
+				continue;
+			}
+			$value = true === $ovr[ $key ] ? $conf[1] : (string) $ovr[ $key ];
+			if ( '' === trim( $value ) ) {
+				continue;
+			}
+			$existing = (string) get_post_meta( $post_id, $conf[0], true );
+			if ( '' === trim( wp_strip_all_tags( $existing ) ) ) {
+				$row[ $key ] = $value;
+			} else {
+				$row['notes'][] = 'Override déjà rempli, conservé (' . $conf[0] . ').';
+			}
+		}
+
+		$this->apply( $row );
 		return $row;
 	}
 
@@ -669,6 +886,21 @@ class Wa_AetJ_Artist_Migration {
 	 * Termes
 	 * ===================================================================== */
 
+	/** Termes déjà rattachés au jardin avant migration : array( id => nom ). */
+	private static function attached_names( $post_id ) {
+		$terms = wp_get_object_terms( $post_id, self::TAXONOMY );
+		$out   = array();
+		if ( is_wp_error( $terms ) ) {
+			return $out;
+		}
+		foreach ( $terms as $t ) {
+			if ( is_object( $t ) ) {
+				$out[ (int) $t->term_id ] = html_entity_decode( $t->name, ENT_QUOTES, 'UTF-8' );
+			}
+		}
+		return $out;
+	}
+
 	private function load_terms() {
 		$terms = get_terms(
 			array(
@@ -727,6 +959,16 @@ class Wa_AetJ_Artist_Migration {
 				}
 			}
 			return array( 'type' => 'exact', 'term' => $exact[0], 'distance' => 0, 'duplicates' => $dups );
+		}
+
+		// Variante de collectif : « Collectif les Z'Electriks » = « les Z'Electriks »
+		$core = self::core_key( $name );
+		if ( '' !== $core && self::looks_collective( $name ) ) {
+			foreach ( $terms as $t ) {
+				if ( self::core_key( $t['name'] ) === $core ) {
+					return array( 'type' => 'exact', 'term' => $t, 'distance' => 0, 'duplicates' => array(), 'variant' => true );
+				}
+			}
 		}
 
 		$best = array();
@@ -814,6 +1056,13 @@ class Wa_AetJ_Artist_Migration {
 		$s = preg_replace( '/[^a-z0-9]+/', ' ', $s );
 		$t = preg_split( '/\s+/', trim( $s ), -1, PREG_SPLIT_NO_EMPTY );
 		return $t ? $t : array();
+	}
+
+	/** Clé sans les mots génériques (collectif, le, la, les…), pour rapprocher les variantes d'un collectif. */
+	public static function core_key( $s ) {
+		$t = array_diff( self::name_tokens( $s ), array( 'collectif', 'collective', 'kollektiv', 'le', 'la', 'les', 'l', 'the' ) );
+		sort( $t );
+		return implode( ' ', $t );
 	}
 
 	/** Clé de comparaison exacte : mots triés (l'ordre Prénom/Nom n'a plus d'importance). */
@@ -1424,9 +1673,9 @@ class Wa_AetJ_Artist_Migration {
 		$csv   = $dir . "/artistes-$stamp.csv";
 		$fh    = fopen( $csv, 'w' );
 		fwrite( $fh, "\xEF\xBB\xBF" ); // BOM pour Excel / Numbers
-		fputcsv( $fh, array( 'ID jardin', 'Jardin', 'Statut', 'Valeur d\'origine', 'Artiste (source)', 'Terme', 'ID terme', 'Correspondance', 'Bio', 'Override nom', 'Override bio', 'Notes' ), ';' );
+		fputcsv( $fh, array( 'ID jardin', 'Jardin', 'Statut', 'Valeur d\'origine', 'Artiste (source)', 'Terme', 'ID terme', 'Correspondance', 'Renommé en', 'Bio', 'Override nom', 'Override bio', 'Notes' ), ';' );
 		foreach ( $rows as $r ) {
-			$artists = $r['artists'] ? $r['artists'] : array( array( 'source' => '', 'term_name' => '', 'term_id' => '', 'match_label' => '', 'bio_action' => '' ) );
+			$artists = $r['artists'] ? $r['artists'] : array( array( 'source' => '', 'term_name' => '', 'term_id' => '', 'match_label' => '', 'rename_to' => '', 'bio_action' => '' ) );
 			foreach ( $artists as $i => $a ) {
 				fputcsv(
 					$fh,
@@ -1439,6 +1688,7 @@ class Wa_AetJ_Artist_Migration {
 						$a['term_name'],
 						isset( $a['term_id'] ) && $a['term_id'] > 0 ? $a['term_id'] : '',
 						$a['match_label'],
+						! empty( $a['rename_to'] ) ? $a['rename_to'] : '',
 						$a['bio_action'],
 						0 === $i ? $r['name_override'] : '',
 						0 === $i ? self::excerpt( $r['bio_override'], 200 ) : '',
@@ -1449,7 +1699,7 @@ class Wa_AetJ_Artist_Migration {
 			}
 		}
 		foreach ( $renamed_terms as $r ) {
-			fputcsv( $fh, array( '', '', '' === $r['to'] ? 'à vérifier' : 'renommé', '', '', '' === $r['to'] ? $r['from'] : $r['to'], $r['id'], '' === $r['to'] ? 'ordre prénom / nom inconnu' : 'avant : ' . $r['from'], '', '', '', 'Terme sans jardin à migrer' ), ';' );
+			fputcsv( $fh, array( '', '', '' === $r['to'] ? 'à vérifier' : 'renommé', '', '', $r['from'], $r['id'], '' === $r['to'] ? 'ordre prénom / nom inconnu' : '', $r['to'], '', '', '', 'Terme sans jardin à migrer' ), ';' );
 		}
 		fclose( $fh );
 
