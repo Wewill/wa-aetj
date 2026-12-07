@@ -9,14 +9,14 @@
  * that starts the plugin.
  *
  * @link              https://www.wilhemarnoldy.fr
- * @since             1.3
+ * @since             1.0
  * @package           Wa_AetJ
  *
  * @wordpress-plugin
  * Plugin Name:       WA ART&JARDINS Global functions
  * Plugin URI:        https://www.wilhemarnoldy.fr
  * Description:       A plugin to add functionnalities to the Arts & Jardins website.
- * Version:           1.0
+ * Version:           1.4
  * Author:            Wilhem Arnoldy
  * Author URI:        https://www.wilhemarnoldy.fr
  * License:           GPL-2.0+
@@ -43,7 +43,7 @@ if( !defined("IS_ADMIN"))
  * Start at version 1.0.0 and use SemVer - https://semver.org
  * Rename this for your plugin and update it as you release new versions.
  */
-define( 'WA_AETJ_VERSION', '1.3' );
+define( 'WA_AETJ_VERSION', '1.4' );
 
 /**
  * The code that runs during plugin activation.
