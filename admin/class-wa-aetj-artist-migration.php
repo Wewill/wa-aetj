@@ -145,10 +145,10 @@ class Wa_AetJ_Artist_Migration {
 					<tr>
 						<th scope="row">Options</th>
 						<td>
-							<label><input type="checkbox" name="accept_fuzzy" value="1" <?php checked( ! empty( $_POST['accept_fuzzy'] ) ); ?>> Accepter les correspondances approximatives (fautes de frappe légères)</label><br>
+							<label><input type="checkbox" name="accept_fuzzy" value="1" <?php checked( ! $posted || ! empty( $_POST['accept_fuzzy'] ) ); ?>> Accepter les correspondances approximatives (fautes de frappe légères)</label><br>
 							<label><input type="checkbox" name="rename" value="1" <?php checked( ! $posted || ! empty( $_POST['rename'] ) ); ?>> Renommer les termes existants rattachés en « Prénom Nom » (ordre pris sur la fiche jardin, slug inchangé)</label><br>
 							<label><input type="checkbox" name="rename_all" value="1" <?php checked( ! empty( $_POST['rename_all'] ) ); ?>> Renommer aussi les termes sans jardin à migrer (seulement si le prénom est reconnu)</label><br>
-							<label><input type="checkbox" name="force" value="1" <?php checked( ! empty( $_POST['force'] ) ); ?>> Retraiter les jardins déjà migrés</label><br>
+							<label><input type="checkbox" name="force" value="1" <?php checked( ! $posted || ! empty( $_POST['force'] ) ); ?>> Retraiter les jardins déjà migrés</label><br>
 							<label><input type="checkbox" name="backup_done" value="1"> J'ai fait une sauvegarde de la base (obligatoire pour le lancement)</label>
 						</td>
 					</tr>
@@ -304,7 +304,7 @@ class Wa_AetJ_Artist_Migration {
 									self::badge( 'Conflit : description existante conservée', 'red' );
 									echo '<div class="wam-label">Description actuelle (gardée)</div>';
 									self::text_block( $a['current_desc'] );
-									echo '<div class="wam-label">Bio de ce jardin (non écrite)</div>';
+									echo '<div class="wam-label">Bio de ce jardin (non écrite dans le terme → copiée dans l\'override bio)</div>';
 									self::text_block( $a['bio'], 'old' );
 								} elseif ( 'description déjà identique' === $act ) {
 									self::badge( 'Description déjà identique', 'grey' );
@@ -687,9 +687,30 @@ class Wa_AetJ_Artist_Migration {
 				$row['notes'][] = 'Override nom déjà rempli, conservé : « ' . $existing_name_ovr . ' ».';
 			}
 		}
-		if ( '' !== trim( $split['shared'] ) ) {
+		// Conflit de bio (le terme a déjà une description différente) : on garde celle du terme
+		// et la bio du jardin part dans l'override bio, pour ne rien perdre.
+		$bio_ovr   = $split['shared'];
+		$conflicts = array();
+		foreach ( $artists as $a ) {
+			if ( isset( $a['bio_action'] ) && false !== strpos( $a['bio_action'], 'conservée' ) ) {
+				$conflicts[] = $a;
+			}
+		}
+		if ( $conflicts ) {
+			if ( 1 === count( $artists ) ) {
+				$bio_ovr = $raw_bio; // un seul artiste : la bio du jardin telle quelle
+			} else {
+				$parts = array( $split['shared'] ); // plusieurs : partie commune + partie(s) en conflit
+				foreach ( $conflicts as $a ) {
+					$parts[] = $a['bio'];
+				}
+				$bio_ovr = implode( "\n\n", array_filter( $parts, function ( $p ) { return '' !== trim( (string) $p ); } ) );
+			}
+			$row['notes'][] = 'Conflit de bio avec « ' . implode( ' », « ', wp_list_pluck( $conflicts, 'term_name' ) ) . ' » : description du terme conservée, bio du jardin copiée dans l\'override bio.';
+		}
+		if ( '' !== trim( $bio_ovr ) ) {
 			if ( '' === trim( wp_strip_all_tags( $existing_bio_ovr ) ) ) {
-				$row['bio_override'] = $split['shared'];
+				$row['bio_override'] = $bio_ovr;
 			} else {
 				$row['notes'][] = 'Override bio déjà rempli, conservé.';
 			}
